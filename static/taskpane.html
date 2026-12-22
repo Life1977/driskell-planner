@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Driskell Planner</title>
+  <style>
+    body { margin: 0; padding: 20px; background: #f7f6f3; color: #1a1a1a; font: 14px/1.45 -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif; }
+    h1 { font-size: 18px; margin: 0 0 4px; }
+    p { margin: 0 0 14px; }
+    button { border: 0; border-radius: 6px; padding: 9px 14px; font: inherit; font-weight: 600; background: #e4e2dc; color: #333; cursor: pointer; }
+    #open { width: 100%; background: #2a5cb8; color: #fff; }
+    button:disabled { opacity: .5; cursor: default; }
+    #status { min-height: 40px; margin-top: 12px; color: #444; }
+    details { border-top: 1px solid #ddd; padding-top: 12px; }
+    summary { cursor: pointer; font-weight: 600; margin-bottom: 10px; }
+    textarea { width: 100%; height: 90px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 6px; font: 11px monospace; }
+    label { display: block; margin: 10px 0; }
+    input[type=file] { max-width: 100%; margin-top: 4px; }
+  </style>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+</head>
+<body>
+  <h1>Driskell Planner</h1>
+  <p id="summary">Loading your plan</p>
+  <button id="open">Open planner</button>
+  <p id="status" role="status"></p>
+  <details>
+    <summary>Load or back up a plan</summary>
+    <label>Choose a planner file <input type="file" id="file" accept=".json,application/json"></label>
+    <label>Or paste its text <textarea id="text"></textarea></label>
+    <label><input type="checkbox" id="replace"> Replace the plan already here</label>
+    <button id="load">Load text</button>
+    <button id="backup">Show backup</button>
+  </details>
+  <script src="taskpane.js"></script>
+</body>
+</html>

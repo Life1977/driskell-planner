@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Driskell Planner</title>
+  <style>
+    body { margin: 0; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif; }
+    * { box-sizing: border-box; }
+    .toast { position: fixed; bottom: 48px; left: 50%; transform: translateX(-50%); background: #1a1a1a; color: #fff; padding: 10px 16px; border-radius: 6px; font-size: 13px; z-index: 2000; }
+    .save-error { position: fixed; top: 0; left: 0; right: 0; background: #b3261e; color: #fff; padding: 8px 16px; font-size: 13px; text-align: center; z-index: 2000; }
+    .save-error[hidden] { display: none; }
+    .ask { border: 0; border-radius: 12px; padding: 24px; width: 380px; max-width: 90vw; box-shadow: 0 20px 60px rgba(0,0,0,.3); font-size: 14px; }
+    .ask::backdrop { background: rgba(0,0,0,.45); }
+    .ask input { display: block; width: 100%; margin-top: 10px; padding: 8px 10px; border: 1px solid #ddd; border-radius: 6px; font: inherit; }
+    .ask div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+    .ask button { border: 0; border-radius: 6px; padding: 7px 16px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; background: #f0f0f0; color: #555; }
+    .ask .primary { background: #2a5cb8; color: #fff; }
+    .ask .danger { background: #c44; color: #fff; }
+  </style>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+</head>
+<body>
+  <div id="root"></div>
+  <script src="planner.js"></script>
+</body>
+</html>
