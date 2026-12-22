@@ -152,6 +152,7 @@ export function EventModal({ events, projects, onAdd, onClose }) {
 export function CalendarModal({ calendar, onChange, onClose }) {
   const [link, setLink] = useState(calendar?.link || '');
   const [status, setStatus] = useState('');
+  const [pickFile, setPickFile] = useState(false); // the browser has the download, the next step is choosing it
   const file = useRef(null);
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
@@ -166,6 +167,7 @@ export function CalendarModal({ calendar, onChange, onClose }) {
     }
     if (!read.events.length) return setStatus(`That file has no events between ${read.from} and ${read.to}. Nothing was changed.`);
     onChange({ events: read.events, loadedAt: Date.now(), link: good || '', showRepeating: calendar?.showRepeating || false });
+    setPickFile(false);
     const weekly = read.events.filter(e => e.repeating).length;
     setStatus(read.named
       ? `Loaded ${read.events.length} events. ${weekly} are weekly or daily repeats, which can be shown or hidden.`
@@ -174,6 +176,7 @@ export function CalendarModal({ calendar, onChange, onClose }) {
 
   // Outlook may refuse a direct read from a web page. The browser download always remains.
   async function getLatest() {
+    setPickFile(false);
     setStatus('Asking Outlook for your calendar');
     try {
       const reply = await fetch(good, { credentials: 'omit', signal: AbortSignal.timeout(20000) });
@@ -183,7 +186,8 @@ export function CalendarModal({ calendar, onChange, onClose }) {
     } catch {
       if (!alive.current) return;
       store.openLink(good);
-      setStatus('Your browser is downloading the calendar file. When it finishes, click "Choose file" and pick it.');
+      setStatus('');
+      setPickFile(true);
     }
   }
 
@@ -201,9 +205,15 @@ export function CalendarModal({ calendar, onChange, onClose }) {
         <input type="password" autoComplete="off" value={link} onChange={e => setLink(e.target.value)} style={{ ...inputStyle, textTransform: 'none' }} placeholder="Paste the link that ends in .ics" />
       </label>
       {link && !good && <p style={{ color: '#b3261e', margin: '4px 0' }}>This is not an Outlook link that ends in .ics. Outlook gives two links; use the one marked ICS.</p>}
+      {pickFile && (
+        <div role="alert" style={{ marginTop: 14, padding: '12px 14px', background: '#eaf1fc', border: '1px solid #2a5cb8', borderRadius: 8 }}>
+          <strong>One more step: choose the downloaded file</strong>
+          <div>Your calendar link opened in your web browser, which should have saved a file ending in <b>.ics</b>, usually in your Downloads folder. Click <b>Choose file</b> and pick the newest one.</div>
+        </div>
+      )}
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-        <button disabled={!good} onClick={getLatest} style={{ ...btnStyle, background: good ? '#2a5cb8' : '#ccc', color: '#fff' }}>Get latest events</button>
-        <button onClick={() => file.current.click()} style={{ ...btnStyle, background: '#e4e2dc', color: '#333' }}>Choose file</button>
+        <button disabled={!good} onClick={getLatest} style={{ ...btnStyle, background: !good ? '#ccc' : pickFile ? '#e4e2dc' : '#2a5cb8', color: good && pickFile ? '#333' : '#fff', order: pickFile ? 2 : 0 }}>{pickFile ? 'Download again' : 'Get latest events'}</button>
+        <button onClick={() => file.current.click()} style={{ ...btnStyle, background: pickFile ? '#2a5cb8' : '#e4e2dc', color: pickFile ? '#fff' : '#333' }}>Choose file</button>
         <input ref={file} type="file" accept=".ics,text/calendar" hidden onChange={async e => {
           const [chosen] = e.target.files;
           e.target.value = '';
