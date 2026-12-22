@@ -149,11 +149,20 @@ export function EventModal({ events, projects, onAdd, onClose }) {
   );
 }
 
+// The private link never leaves this computer. It is kept as soon as it is used, before any events load.
+const LINK = 'planner-calendar-link';
+const savedLink = {
+  get() { try { return localStorage.getItem(LINK) || ''; } catch { return ''; } },
+  set(link) { try { if (link) localStorage.setItem(LINK, link); else localStorage.removeItem(LINK); } catch { /* it can be pasted again */ } },
+};
+
 export function CalendarModal({ calendar, onChange, onClose }) {
-  const [link, setLink] = useState(calendar?.link || '');
+  const [link, setLink] = useState(() => savedLink.get() || calendar?.link || '');
   const [status, setStatus] = useState('');
-  const [pickFile, setPickFile] = useState(false); // the browser has the download, the next step is choosing it
+  const [pickFile, setPickFile] = useState(false); // the browser has to download the file
   const file = useRef(null);
+  const linkBox = useRef(null);
+  const [showLink, setShowLink] = useState(false);
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
   const good = calendarLink(link);
@@ -166,7 +175,7 @@ export function CalendarModal({ calendar, onChange, onClose }) {
       return setStatus('That is not an Outlook calendar file. Choose the .ics file you downloaded.');
     }
     if (!read.events.length) return setStatus(`That file has no events between ${read.from} and ${read.to}. Nothing was changed.`);
-    onChange({ events: read.events, loadedAt: Date.now(), link: good || '', showRepeating: calendar?.showRepeating || false });
+    onChange({ events: read.events, loadedAt: Date.now(), showRepeating: calendar?.showRepeating || false });
     setPickFile(false);
     const weekly = read.events.filter(e => e.repeating).length;
     setStatus(read.named
@@ -176,6 +185,7 @@ export function CalendarModal({ calendar, onChange, onClose }) {
 
   // Outlook may refuse a direct read from a web page. The browser download always remains.
   async function getLatest() {
+    savedLink.set(good);
     setPickFile(false);
     setStatus('Asking Outlook for your calendar');
     try {
@@ -191,9 +201,22 @@ export function CalendarModal({ calendar, onChange, onClose }) {
     }
   }
 
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(good);
+      setStatus('Link copied. Paste it into your web browser.');
+    } catch {
+      // No clipboard here: show the link, selected, so Command C works.
+      setShowLink(true);
+      requestAnimationFrame(() => { linkBox.current?.focus(); linkBox.current?.select(); });
+      setStatus('The link is selected above. Press Command C to copy it, then paste it into your web browser.');
+    }
+  }
+
   async function remove() {
     if (!await askConfirm('Remove your Outlook events and link from the planner? Your projects stay.')) return;
     onChange(null);
+    savedLink.set('');
     notify('Outlook events removed.');
     onClose();
   }
@@ -202,17 +225,24 @@ export function CalendarModal({ calendar, onChange, onClose }) {
     <Modal title="Outlook Calendar" width={520} onClose={onClose}>
       <p style={{ margin: '0 0 8px' }}>The planner only reads your calendar. Events and this link stay on this computer.</p>
       <label style={labelStyle}>Your published calendar link (ICS)
-        <input type="password" autoComplete="off" value={link} onChange={e => setLink(e.target.value)} style={{ ...inputStyle, textTransform: 'none' }} placeholder="Paste the link that ends in .ics" />
+        <input ref={linkBox} type={showLink ? 'text' : 'password'} autoComplete="off" value={link} onChange={e => setLink(e.target.value)} style={{ ...inputStyle, textTransform: 'none' }} placeholder="Paste the link that ends in .ics" />
       </label>
       {link && !good && <p style={{ color: '#b3261e', margin: '4px 0' }}>This is not an Outlook link that ends in .ics. Outlook gives two links; use the one marked ICS.</p>}
       {pickFile && (
         <div role="alert" style={{ marginTop: 14, padding: '12px 14px', background: '#eaf1fc', border: '1px solid #2a5cb8', borderRadius: 8 }}>
-          <strong>One more step: choose the downloaded file</strong>
-          <div>Your calendar link opened in your web browser, which should have saved a file ending in <b>.ics</b>, usually in your Downloads folder. Click <b>Choose file</b> and pick the newest one.</div>
+          <strong>Two more steps</strong>
+          <div>Outlook does not let the planner read the link directly, so your web browser has to download the file.</div>
+          <ol style={{ margin: '8px 0 0', paddingLeft: 20 }}>
+            <li>Click <b>Copy link</b>, paste it into the address bar of your browser and press Return. It saves a file ending in <b>.ics</b>, usually in Downloads.</li>
+            <li>Come back here, click <b>Choose file</b> and pick that file.</li>
+          </ol>
+          <div style={{ marginTop: 8, color: '#555' }}>The planner also asked your browser to open the link. It may be behind this window with the file already saved.</div>
         </div>
       )}
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-        <button disabled={!good} onClick={getLatest} style={{ ...btnStyle, background: !good ? '#ccc' : pickFile ? '#e4e2dc' : '#2a5cb8', color: good && pickFile ? '#333' : '#fff', order: pickFile ? 2 : 0 }}>{pickFile ? 'Download again' : 'Get latest events'}</button>
+        {pickFile
+          ? <button disabled={!good} onClick={copyLink} style={{ ...btnStyle, background: '#2a5cb8', color: '#fff' }}>Copy link</button>
+          : <button disabled={!good} onClick={getLatest} style={{ ...btnStyle, background: good ? '#2a5cb8' : '#ccc', color: '#fff' }}>Get latest events</button>}
         <button onClick={() => file.current.click()} style={{ ...btnStyle, background: pickFile ? '#2a5cb8' : '#e4e2dc', color: pickFile ? '#fff' : '#333' }}>Choose file</button>
         <input ref={file} type="file" accept=".ics,text/calendar" hidden onChange={async e => {
           const [chosen] = e.target.files;
