@@ -440,7 +440,7 @@ function GanttApp() {
   }, []);
 
   useEffect(() => {
-    if (ganttRef.current && projects.length > 0) {
+    if (ganttRef.current) {
       const dayOffset = daysBetween(viewStart, today);
       ganttRef.current.scrollLeft = dayOffset * zoom - 100;
     }
