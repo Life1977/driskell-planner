@@ -1,5 +1,5 @@
 // Connects the planner window to the side panel, and replaces the browser pop-ups Outlook blocks.
-import { pack, unpack } from './codec.js';
+import { pack, unpack, unpackAny } from './codec.js';
 
 // New tasks go to whoever holds most of the tasks already in the plan.
 export function defaultAssignee() {
@@ -23,7 +23,9 @@ function setBanner(text) {
 }
 
 const listeners = [];
+const calendarListeners = [];
 let latest = null;
+let calendar = null;
 let unanswered = null;
 
 function receive(raw) {
@@ -32,6 +34,11 @@ function receive(raw) {
     latest = unpack(m.plan);
     listeners.forEach(fn => fn(latest));
     setBanner('');
+  } else if (m.type === 'calendar') {
+    calendar = unpackAny(m.calendar);
+    calendarListeners.forEach(fn => fn(calendar));
+  } else if (m.type === 'notice') {
+    notify(m.message);
   } else if (m.type === 'saved') {
     clearTimeout(unanswered);
     setBanner('');
@@ -46,6 +53,19 @@ export const store = {
     listeners.push(fn);
     if (latest) fn(latest);
     return () => listeners.splice(listeners.indexOf(fn), 1);
+  },
+  onCalendar(fn) {
+    calendarListeners.push(fn);
+    if (calendar) fn(calendar);
+    return () => calendarListeners.splice(calendarListeners.indexOf(fn), 1);
+  },
+  // null removes the calendar.
+  saveCalendar(next) {
+    calendar = next;
+    Office.context.ui.messageParent(JSON.stringify({ type: 'calendar', calendar: next && pack(next) }));
+  },
+  openLink(url) {
+    Office.context.ui.messageParent(JSON.stringify({ type: 'open', url }));
   },
   save({ projects, inputs }) {
     latest = { v: 1, savedAt: Date.now(), projects, inputs };

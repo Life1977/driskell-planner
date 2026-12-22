@@ -1,60 +1,13 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { store, notify, askConfirm, askText, defaultAssignee } from './bridge.js';
-const { useState, useRef, useEffect } = React;
-
-// --- COLOR PALETTE FOR PROJECTS ---
-const PROJECT_COLORS = [
-  { name: "Rose",    base: [200, 60, 60] },
-  { name: "Amber",   base: [210, 140, 40] },
-  { name: "Emerald", base: [40, 160, 100] },
-  { name: "Sky",     base: [40, 130, 200] },
-  { name: "Violet", base: [120, 60, 190] },
-  { name: "Teal",    base: [30, 160, 160] },
-];
-
-const INTENSITY_LABELS = { 1: "Prep", 2: "Working", 3: "Internal Deadline", 4: "Due Date" };
-
-function getTaskColor(colorIndex, intensity) {
-  const c = PROJECT_COLORS[colorIndex % PROJECT_COLORS.length].base;
-  const shifts = [
-    [0.18, 0.82],
-    [0.35, 0.65],
-    [0.55, 0.45],
-    [0.75, 0.25],
-  ];
-  const [bgMix, _] = shifts[intensity - 1];
-  const bg = c.map(v => Math.round(v * bgMix + 255 * (1 - bgMix)));
-  const text = intensity >= 3 ? [255, 255, 255] : [40, 40, 40];
-  return {
-    bg: `rgb(${bg[0]},${bg[1]},${bg[2]})`,
-    text: `rgb(${text[0]},${text[1]},${text[2]})`,
-    border: `rgb(${c[0]},${c[1]},${c[2]})`,
-  };
-}
-
-function parseDate(s) { 
-  const [y,m,d] = s.split("-").map(Number);
-  return new Date(y, m-1, d);
-}
-function formatDate(d) {
-  const p = n => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-function daysBetween(a, b) {
-  return Math.round((b - a) / 86400000);
-}
-function addDays(d, n) {
-  const r = new Date(d); r.setDate(r.getDate() + n); return r;
-}
-function uid() { return "id_" + Math.random().toString(36).slice(2,10); }
-
-const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-const DAYS = ["Su","Mo","Tu","We","Th","Fr","Sa"];
-
-const labelStyle = { display:"block", fontSize:11, fontWeight:600, color:"#555", marginBottom:4, marginTop:14, textTransform:"uppercase", letterSpacing:.5 };
-const inputStyle = { width:"100%", padding:"8px 10px", border:"1px solid #ddd", borderRadius:6, fontSize:13, fontFamily:"inherit", boxSizing:"border-box", outline:"none" };
-const btnStyle = { border:"none", borderRadius:6, padding:"7px 16px", fontSize:12, fontWeight:600, cursor:"pointer", fontFamily:"inherit" };
+import {
+  PROJECT_COLORS, INTENSITY_LABELS, MONTHS, DAYS, labelStyle, inputStyle, btnStyle,
+  getTaskColor, parseDate, formatDate, daysBetween, addDays, uid,
+} from './shared.js';
+import { CalendarLeft, CalendarLanes, CalendarModal, EventModal, layoutCalendar } from './calendar.jsx';
+import { YearView } from './year.jsx';
+const { useState, useRef, useEffect, useMemo } = React;
 
 function LegendDot({ colorIndex, intensity }) {
   const col = getTaskColor(colorIndex, intensity);
@@ -407,6 +360,12 @@ function GanttApp() {
   const [dragOverProject, setDragOverProject] = useState(null);
   const [draggedTask, setDraggedTask] = useState(null); // {projectId, taskId}
   const ganttRef = useRef(null);
+  const [year, setYear] = useState(null); // a number while the year view is open
+  const scrollTarget = useRef(null); // day to show when the timeline comes back from the year view
+  const [calendar, setCalendar] = useState(null); // {events, loadedAt, link, showRepeating}, kept on this computer
+  const [calendarOpen, setCalendarOpen] = useState(true);
+  const [calendarModal, setCalendarModal] = useState(false);
+  const [eventModal, setEventModal] = useState(null); // events of one click
   const [currentDate, setCurrentDate] = useState(new Date());
   const today = currentDate;
   today.setHours(0, 0, 0, 0); // Reset to midnight for date comparison
@@ -423,6 +382,22 @@ function GanttApp() {
     setConsoleInputs(doc.inputs.map(input => ({ ...input, timestamp: new Date(input.timestamp) })));
     setLoaded(true);
   }), []);
+  useEffect(() => store.onCalendar(setCalendar), []);
+
+  function updateCalendar(next) {
+    setCalendar(next);
+    store.saveCalendar(next);
+  }
+
+  function addEventToProject(event, projectId, intensity) {
+    const task = {
+      id: uid(), name: event.name, assignee: defaultAssignee(),
+      start: event.start, end: event.end, intensity, eventId: event.id,
+    };
+    setProjects(ps => ps.map(p => p.id === projectId ? { ...p, tasks: [...p.tasks, task] } : p));
+    notify(`Added "${event.name}" to ${projects.find(p => p.id === projectId).name}.`);
+  }
+
   const skipSave = useRef(true);
   useEffect(() => {
     if (!loaded) return;
@@ -441,10 +416,11 @@ function GanttApp() {
 
   useEffect(() => {
     if (ganttRef.current) {
-      const dayOffset = daysBetween(viewStart, today);
+      const dayOffset = daysBetween(viewStart, scrollTarget.current || today);
+      scrollTarget.current = null;
       ganttRef.current.scrollLeft = dayOffset * zoom - 100;
     }
-  }, [projects]);
+  }, [projects, year]);
 
   function saveTask(projectId, task) {
     setProjects(ps => ps.map(p => {
@@ -718,6 +694,15 @@ function GanttApp() {
   const totalDays = 1000; // ~2.7 years of timeline
   const endDate = addDays(viewStart, totalDays);
 
+  const shownEvents = useMemo(
+    () => calendar ? calendar.events.filter(e => calendar.showRepeating || !e.repeating) : [],
+    [calendar],
+  );
+  const calendarLayout = useMemo(
+    () => layoutCalendar(shownEvents, viewStart, totalDays, zoom),
+    [shownEvents, viewStart, zoom],
+  );
+
   function renderMonthHeaders() {
     const headers = [];
     let current = new Date(viewStart);
@@ -825,10 +810,18 @@ function GanttApp() {
           <span style={{ fontSize:18, fontWeight:700, letterSpacing:-.5 }}>⏱️ Driskell Planner</span>
         </div>
         <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+          <button onClick={() => setCalendarModal(true)} style={{
+            background:"#555", color:"#fff", border:"none", borderRadius:5,
+            padding:"5px 14px", cursor:"pointer", fontSize:11, fontWeight:600
+          }}>📅 Outlook Calendar</button>
           <span style={{ fontSize:11, color:"#aaa", marginLeft:8 }}>Zoom:</span>
+          <button onClick={() => setYear(today.getFullYear())} style={{
+            background: year ? "#3a7bd5" : "#1a1a1a", color:"#fff", border:"none",
+            borderRadius:4, padding:"4px 8px", cursor:"pointer", fontSize:11
+          }}>Year</button>
           {[20,28,36,48].map(z => (
-            <button key={z} onClick={() => setZoom(z)} style={{
-              background: zoom === z ? "#3a7bd5" : "#1a1a1a", color:"#fff", border:"none",
+            <button key={z} onClick={() => { setZoom(z); setYear(null); }} style={{
+              background: !year && zoom === z ? "#3a7bd5" : "#1a1a1a", color:"#fff", border:"none",
               borderRadius:4, padding:"4px 8px", cursor:"pointer", fontSize:11
             }}>{z === 20 ? "1M" : z === 28 ? "2W" : z === 36 ? "1W" : "3D"}</button>
           ))}
@@ -1035,6 +1028,19 @@ function GanttApp() {
         {/* CRITICAL: This structure ensures perfect row alignment between left and timeline.
             DO NOT separate into independent scroll containers - that breaks alignment!
             The sticky left column and timeline must share the same scroll container. */}
+        {year ? (
+          <YearView
+            year={year}
+            onYear={setYear}
+            today={today}
+            projects={projects}
+            isTaskVisible={isTaskVisible}
+            events={shownEvents}
+            onTask={(task, project) => setTaskModal({ task, project })}
+            onEvent={event => setEventModal([event])}
+            onDay={day => { scrollTarget.current = day; setYear(null); }}
+          />
+        ) : (
         <div style={{ flex:1, display:"flex", flexDirection:"column", overflow:"hidden" }}>
           {/* Header Row - Fixed at top */}
           <div style={{ display:"flex", height:64, flexShrink:0, borderBottom:"1px solid #ddd", background:"#fff" }}>
@@ -1093,6 +1099,13 @@ function GanttApp() {
               borderRight:"1px solid #ddd",
               zIndex:100
             }}>
+              {calendar && (
+                <CalendarLeft
+                  calendar={calendar} layout={calendarLayout} open={calendarOpen}
+                  onToggle={() => setCalendarOpen(!calendarOpen)}
+                  onRepeating={() => updateCalendar({ ...calendar, showRepeating: !calendar.showRepeating })}
+                />
+              )}
               {projects.map(project => {
                 const isCollapsed = collapsed[project.id];
                 const baseColor = PROJECT_COLORS[project.colorIndex % PROJECT_COLORS.length].base;
@@ -1316,6 +1329,9 @@ function GanttApp() {
 
               {/* Projects timeline */}
               <div style={{ position:"relative", width: totalDays * zoom, minHeight:"100%" }}>
+                {calendar && (
+                  <CalendarLanes layout={calendarLayout} open={calendarOpen} onEvents={setEventModal} />
+                )}
                 {projects.map(project => {
                   const isCollapsed = collapsed[project.id];
                   const baseColor = PROJECT_COLORS[project.colorIndex % PROJECT_COLORS.length].base;
@@ -1416,8 +1432,15 @@ function GanttApp() {
             </div>
           </div>
         </div>
+        )}
       </div>
 
+      {calendarModal && (
+        <CalendarModal calendar={calendar} onChange={updateCalendar} onClose={() => setCalendarModal(false)} />
+      )}
+      {eventModal && (
+        <EventModal events={eventModal} projects={projects} onAdd={addEventToProject} onClose={() => setEventModal(null)} />
+      )}
       {taskModal && (
         <TaskModal
           task={taskModal.task}

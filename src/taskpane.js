@@ -1,8 +1,10 @@
 import { pack, unpack, normalize } from './codec.js';
 import { loadPlan, savePlan } from './mailbox.js';
+import { calendarLink } from './link.js';
 
 const $ = id => document.getElementById(id);
 const say = text => { $('status').textContent = text; };
+const CALENDAR = 'planner-calendar';
 let dialog = null;
 let current = null;
 
@@ -13,11 +15,35 @@ function describe() {
 
 function sendPlan() {
   dialog.messageChild(JSON.stringify({ type: 'data', plan: pack(current) }));
+  let calendar = null;
+  try { calendar = localStorage.getItem(CALENDAR); } catch { /* no storage here */ }
+  if (calendar) dialog.messageChild(JSON.stringify({ type: 'calendar', calendar }));
+}
+
+const notice = message => dialog?.messageChild(JSON.stringify({ type: 'notice', message }));
+
+// Outlook events are too big for the mailbox, and can be loaded again, so they stay on this computer.
+function saveCalendar(text) {
+  try {
+    if (text) localStorage.setItem(CALENDAR, text);
+    else localStorage.removeItem(CALENDAR);
+  } catch {
+    notice('Your Outlook events could not be kept. They will be gone when you close the planner.');
+  }
+}
+
+function openLink(url) {
+  const link = calendarLink(url);
+  if (!link) return;
+  if (Office.context.requirements.isSetSupported('OpenBrowserWindowApi', '1.1')) Office.context.ui.openBrowserWindow(link);
+  else window.open(link, '_blank', 'noopener');
 }
 
 async function onMessage(e) {
   const m = JSON.parse(e.message);
   if (m.type === 'ready') return sendPlan();
+  if (m.type === 'calendar') return saveCalendar(m.calendar);
+  if (m.type === 'open') return openLink(m.url);
   if (m.type !== 'save') return;
   const from = dialog;
   let reply = { type: 'saved' };

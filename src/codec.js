@@ -4,6 +4,7 @@ import { deflateSync, inflateSync, strToU8, strFromU8 } from 'fflate';
 export const LIMIT = 31000;
 export const EMPTY = { v: 1, savedAt: 0, projects: [], inputs: [] };
 
+// Any JSON value <-> short text.
 export function pack(doc) {
   const bytes = deflateSync(strToU8(JSON.stringify(doc)), { level: 9 });
   let bin = '';
@@ -11,9 +12,11 @@ export function pack(doc) {
   return btoa(bin);
 }
 
-export function unpack(text) {
-  return normalize(JSON.parse(strFromU8(inflateSync(Uint8Array.from(atob(text), c => c.charCodeAt(0))))));
+export function unpackAny(text) {
+  return JSON.parse(strFromU8(inflateSync(Uint8Array.from(atob(text), c => c.charCodeAt(0)))));
 }
+
+export const unpack = text => normalize(unpackAny(text));
 
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s);
 
